@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Test Detailed Prague Transit Map</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: Arial, sans-serif;
+            background: #f0f4f8;
+        }
+        
+        h1 {
+            color: #333;
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        
+        #map-container {
+            width: 100%;
+            height: 80vh;
+            border: 2px solid #ccc;
+            border-radius: 8px;
+            overflow: hidden;
+            background: white;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+        
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #666;
+        }
+        
+        /* Enhanced styles for transport lines */
+        .metro-line {
+            stroke-width: 8;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+        
+        .tram-line {
+            stroke-width: 4;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            stroke-dasharray: 5,5;
+        }
+        
+        .bus-line {
+            stroke-width: 2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            stroke-dasharray: 3,3;
+            opacity: 0.8;
+        }
+        
+        .rail-line {
+            stroke-width: 3;
+            stroke-linecap: square;
+            stroke-linejoin: round;
+            stroke-dasharray: 8,4;
+        }
+        
+        .ferry-line {
+            stroke-width: 3;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            stroke-dasharray: 10,5,2,5;
+            opacity: 0.9;
+        }
+        
+        .metro-station {
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        
+        .metro-station:hover {
+            r: 12;
+            stroke-width: 4;
+        }
+        
+        .tram-stop, .bus-stop, .rail-station {
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        
+        .tram-stop:hover, .rail-station:hover {
+            stroke-width: 3;
+            transform: scale(1.2);
+        }
+        
+        .bus-stop:hover {
+            stroke-width: 2;
+            transform: scale(1.3);
+        }
+        
+        .station-tooltip {
+            position: absolute;
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            padding: 8px 12px;
+            border-radius: 4px;
+            font-size: 14px;
+            pointer-events: none;
+            z-index: 1000;
+            display: none;
+            white-space: nowrap;
+        }
+        
+        .map-legend {
+            font-size: 12px;
+        }
+        
+        .info-panel {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+            max-width: 300px;
+            font-size: 14px;
+        }
+        
+        .info-panel h3 {
+            margin: 0 0 10px 0;
+            color: #333;
+        }
+        
+        .stats {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+        
+        .stats li {
+            margin: 5px 0;
+            color: #666;
+        }
+        
+        .stats strong {
+            color: #333;
+        }
+    </style>
+</head>
+<body>
+    <h1>Highly Detailed Prague Transit Map</h1>
+    
+    <div class="info-panel">
+        <h3>Map Details</h3>
+        <ul class="stats" id="mapStats">
+            <li>Loading...</li>
+        </ul>
+    </div>
+    
+    <div id="map-container">
+        <div class="loading">Loading detailed Prague transit map with comprehensive GTFS data...</div>
+    </div>
+
+    <!-- Station tooltip -->
+    <div class="station-tooltip" id="stationTooltip"></div>
+
+    <script src="realistic-map.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', async function() {
+            try {
+                console.log('Initializing detailed transit map...');
+                
+                // Clear loading message
+                const container = document.getElementById('map-container');
+                container.innerHTML = '';
+                
+                // Initialize the realistic map with enhanced detail
+                const map = new RealisticTransitMap();
+                await map.init();
+                
+                // Update info panel with statistics
+                updateMapStats(map);
+                
+                console.log('Detailed map loaded successfully');
+            } catch (error) {
+                console.error('Error loading map:', error);
+                document.getElementById('map-container').innerHTML = 
+                    '<div class="loading" style="color: red;">Error loading map: ' + error.message + '</div>';
+            }
+        });
+        
+        function updateMapStats(map) {
+            const stats = document.getElementById('mapStats');
+            const routeCount = map.gtfsData ? map.gtfsData.routes.length : 0;
+            const stopCount = map.gtfsData ? map.gtfsData.stops.length : 0;
+            const shapeCount = map.gtfsData ? map.gtfsData.shapes.length : 0;
+            const tripCount = map.gtfsData ? map.gtfsData.trips.length : 0;
+            
+            stats.innerHTML = `
+                <li><strong>Routes:</strong> ${routeCount}</li>
+                <li><strong>Stops:</strong> ${stopCount}</li>
+                <li><strong>Shape Points:</strong> ${shapeCount}</li>
+                <li><strong>Trips:</strong> ${tripCount}</li>
+                <li><strong>Data Source:</strong> GTFS</li>
+                <li><strong>Coverage:</strong> Prague Metro, Trams, Buses, Rail</li>
+            `;
+        }
+    </script>
+</body>
+</html>

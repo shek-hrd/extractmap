@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Prague Transit Map Viewer</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #f5f5f5;
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 15px 20px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+            position: relative;
+            z-index: 1000;
+        }
+
+        .header h1 {
+            font-size: 1.5em;
+            font-weight: 300;
+            display: inline-block;
+        }
+
+        .header-controls {
+            float: right;
+            display: flex;
+            gap: 15px;
+            align-items: center;
+        }
+
+        .btn {
+            background: rgba(255, 255, 255, 0.2);
+            color: white;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            padding: 8px 16px;
+            border-radius: 20px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-size: 0.9em;
+        }
+
+        .btn:hover {
+            background: rgba(255, 255, 255, 0.3);
+            transform: translateY(-1px);
+        }
+
+        .btn.active {
+            background: rgba(255, 255, 255, 0.4);
+            border-color: rgba(255, 255, 255, 0.6);
+        }
+
+        .main-container {
+            display: flex;
+            height: calc(100vh - 70px);
+        }
+
+        .sidebar {
+            width: 300px;
+            background: white;
+            box-shadow: 2px 0 10px rgba(0, 0, 0, 0.1);
+            overflow-y: auto;
+            z-index: 100;
+        }
+
+        .sidebar-section {
+            padding: 20px;
+            border-bottom: 1px solid #eee;
+        }
+
+        .sidebar-section h3 {
+            color: #333;
+            margin-bottom: 15px;
+            font-size: 1.1em;
+        }
+
+        .map-container {
+            flex: 1;
+            position: relative;
+            background: #e8f4f8;
+        }
+
+        .map-canvas {
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+
+        .pdf-viewer {
+            width: 100%;
+            height: 100%;
+            border: none;
+            display: none;
+        }
+
+        .vector-map {
+            width: 100%;
+            height: 100%;
+            background: #e8f4f8;
+        }
+
+        .loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            color: #666;
+        }
+
+        .loading-spinner {
+            width: 50px;
+            height: 50px;
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 20px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .route-list {
+            max-height: 300px;
+            overflow-y: auto;
+        }
+
+        .route-item {
+            padding: 10px;
+            border-radius: 8px;
+            margin-bottom: 8px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            border: 1px solid #eee;
+        }
+
+        .route-item:hover {
+            background: #f8f9ff;
+            border-color: #667eea;
+        }
+
+        .route-item.active {
+            background: #667eea;
+            color: white;
+            border-color: #667eea;
+        }
+
+        .route-name {
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+
+        .route-type {
+            font-size: 0.8em;
+            opacity: 0.8;
+        }
+
+        .stop-list {
+            max-height: 400px;
+            overflow-y: auto;
+        }
+
+        .stop-item {
+            padding: 8px 12px;
+            border-radius: 6px;
+            margin-bottom: 4px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            border-left: 3px solid transparent;
+        }
+
+        .stop-item:hover {
+            background: #f8f9ff;
+            border-left-color: #667eea;
+        }
+
+        .stop-item.highlighted {
+            background: #fff3cd;
+            border-left-color: #ffc107;
+        }
+
+        .stop-name {
+            font-weight: 500;
+            margin-bottom: 2px;
+        }
+
+        .stop-id {
+            font-size: 0.8em;
+            color: #666;
+        }
+
+        .map-controls {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            z-index: 200;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .control-btn {
+            width: 40px;
+            height: 40px;
+            background: white;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2em;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+            transition: all 0.3s ease;
+        }
+
+        .control-btn:hover {
+            background: #f8f9ff;
+            border-color: #667eea;
+            transform: translateY(-1px);
+        }
+
+        .search-box {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            margin-bottom: 15px;
+            font-size: 0.9em;
+        }
+
+        .search-box:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 2px rgba(102, 126, 234, 0.2);
+        }
+
+        .status-bar {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: rgba(255, 255, 255, 0.95);
+            padding: 10px 20px;
+            border-top: 1px solid #eee;
+            font-size: 0.9em;
+            color: #666;
+            z-index: 100;
+        }
+
+        .coordinates {
+            float: right;
+        }
+
+        .legend {
+            background: white;
+            border-radius: 8px;
+            padding: 15px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+
+        .legend-color {
+            width: 20px;
+            height: 3px;
+            margin-right: 10px;
+            border-radius: 2px;
+        }
+
+        .metro { background: #e74c3c; }
+        .tram { background: #3498db; }
+        .bus { background: #2ecc71; }
+        .train { background: #9b59b6; }
+
+        .toggle-sidebar {
+            position: absolute;
+            left: 300px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 30px;
+            height: 60px;
+            background: white;
+            border: 1px solid #ddd;
+            border-left: none;
+            border-radius: 0 6px 6px 0;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 150;
+            transition: all 0.3s ease;
+        }
+
+        .toggle-sidebar:hover {
+            background: #f8f9ff;
+        }
+
+        .sidebar.collapsed {
+            margin-left: -300px;
+        }
+
+        .sidebar.collapsed + .toggle-sidebar {
+            left: 0;
+        }
+
+        /* Vector Map Enhancements */
+        .metro-station {
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .metro-station:hover {
+            r: 10;
+            stroke-width: 4;
+            filter: drop-shadow(0 0 8px rgba(255, 255, 255, 0.8));
+        }
+
+        .transfer-station {
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .transfer-station:hover {
+            stroke-width: 5;
+            filter: drop-shadow(0 0 12px rgba(255, 255, 255, 0.9));
+        }
+
+        #metroLines path {
+            transition: all 0.3s ease;
+        }
+
+        #tramLines path, #tramLines circle {
+            transition: all 0.3s ease;
+        }
+
+        #busLines path {
+            transition: all 0.3s ease;
+        }
+
+        .route-highlight {
+            filter: url(#glow) drop-shadow(0 0 10px currentColor) !important;
+            opacity: 1 !important;
+            stroke-width: 10 !important;
+        }
+
+        /* Improved glow effect */
+        #glow feGaussianBlur {
+            stdDeviation: 4;
+        }
+
+        /* Station tooltip styles */
+        .station-tooltip {
+            position: absolute;
+            background: rgba(0, 0, 0, 0.9);
+            color: white;
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 500;
+            pointer-events: none;
+            z-index: 1000;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+        }
+
+        .station-tooltip.visible {
+            opacity: 1;
+        }
+
+        /* Realistic map styles */
+        .metro-line {
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .metro-line:hover {
+            stroke-width: 12 !important;
+            filter: drop-shadow(0 0 8px currentColor);
+        }
+
+        .metro-line.highlighted {
+            stroke-width: 14 !important;
+            filter: drop-shadow(0 0 12px currentColor);
+            animation: pulse 2s infinite;
+        }
+
+        .metro-station {
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .metro-station:hover {
+            filter: drop-shadow(0 0 6px #333);
+        }
+
+        .metro-station.selected {
+            fill: #ff6b6b !important;
+            stroke: #ff4757 !important;
+            stroke-width: 4 !important;
+            filter: drop-shadow(0 0 8px #ff6b6b);
+        }
+
+        .station-label {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            font-weight: 500;
+            pointer-events: none;
+            text-shadow: 1px 1px 2px rgba(255, 255, 255, 0.8);
+        }
+
+        .map-legend {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+
+        /* Tram and bus line styles */
+        .tram-line {
+            stroke-width: 4;
+            stroke-dasharray: 5,5;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .tram-line:hover {
+            stroke-width: 6;
+            stroke-dasharray: 8,8;
+        }
+
+        .bus-line {
+            stroke-width: 3;
+            stroke-dasharray: 10,5;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .bus-line:hover {
+            stroke-width: 5;
+            stroke-dasharray: 12,6;
+        }
+
+        .tram-stop, .bus-stop {
+            fill: white;
+            stroke: #666;
+            stroke-width: 2;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .tram-stop:hover, .bus-stop:hover {
+            fill: #f39c12;
+            stroke: #e67e22;
+            stroke-width: 3;
+        }
+
+        /* Enhanced legend */
+        .legend-item:hover {
+            background: rgba(102, 126, 234, 0.1);
+            border-radius: 4px;
+            padding: 4px;
+            margin: 2px -4px;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🚇 Prague Transit Map Viewer</h1>
+        <div class="header-controls">
+            <button class="btn" id="viewPdfBtn">📄 View PDF</button>
+            <button class="btn active" id="viewVectorBtn">🗺️ Vector Map</button>
+            <button class="btn" id="fullscreenBtn">⛶ Fullscreen</button>
+            <a href="/" class="btn">← Back to Extractor</a>
+        </div>
+    </div>
+
+    <div class="main-container">
+        <div class="sidebar" id="sidebar">
+            <div class="sidebar-section">
+                <h3>🔍 Search</h3>
+                <input type="text" class="search-box" id="searchBox" placeholder="Search stops, routes...">
+            </div>
+
+            <div class="sidebar-section">
+                <h3>🚌 Routes</h3>
+                <div class="route-list" id="routeList">
+                    <div class="loading">
+                        <div class="loading-spinner"></div>
+                        Loading routes...
+                    </div>
+                </div>
+            </div>
+
+            <div class="sidebar-section">
+                <h3>🚏 Stops</h3>
+                <div class="stop-list" id="stopList">
+                    <div class="loading">
+                        <div class="loading-spinner"></div>
+                        Loading stops...
+                    </div>
+                </div>
+            </div>
+
+            <div class="sidebar-section">
+                <h3>📊 Legend</h3>
+                <div class="legend">
+                    <div class="legend-item">
+                        <div class="legend-color metro"></div>
+                        <span>Metro Lines</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color tram"></div>
+                        <span>Tram Lines</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color bus"></div>
+                        <span>Bus Lines</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color train"></div>
+                        <span>Train Lines</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="toggle-sidebar" id="toggleSidebar">
+            <span>‹</span>
+        </div>
+
+        <div class="map-container">
+            <iframe class="pdf-viewer" id="pdfViewer" src="/extracted/Praha-linkove-vedeni_A1.pdf"></iframe>
+            
+            <svg class="vector-map" id="vectorMap" viewBox="0 0 1000 800">
+                <!-- Prague city outline -->
+                <defs>
+                    <pattern id="cityPattern" patternUnits="userSpaceOnUse" width="4" height="4">
+                        <rect width="4" height="4" fill="#f8f9fa"/>
+                        <path d="M 0,4 l 4,-4 M -1,1 l 2,-2 M 3,5 l 2,-2" stroke="#e9ecef" stroke-width="1"/>
+                    </pattern>
+                    
+                    <filter id="glow">
+                        <feGaussianBlur stdDeviation="3" result="coloredBlur"/>
+                        <feMerge> 
+                            <feMergeNode in="coloredBlur"/>
+                            <feMergeNode in="SourceGraphic"/>
+                        </feMerge>
+                    </filter>
+                </defs>
+
+                <!-- City background -->
+                <rect width="1000" height="800" fill="url(#cityPattern)"/>
+                
+                <!-- Vltava River -->
+                <path id="vltavaRiver" d="M 300 100 Q 350 200 320 300 Q 290 400 330 500 Q 370 600 340 700" 
+                      stroke="#4a90e2" stroke-width="15" fill="none" opacity="0.7"/>
+                
+                <!-- Metro Lines -->
+                <g id="metroLines">
+                    <!-- Metro A (Green) - Nemocnice Motol to Depo Hostivař -->
+                    <path id="metroA" d="M 80 400 L 920 400" stroke="#00a651" stroke-width="8" fill="none" filter="url(#glow)" stroke-linecap="round"/>
+                    
+                    <!-- Metro B (Yellow) - Černý Most to Zličín -->
+                    <path id="metroB" d="M 150 120 Q 300 200 450 320 Q 550 380 650 450 Q 750 520 850 600" stroke="#ffcd00" stroke-width="8" fill="none" filter="url(#glow)" stroke-linecap="round"/>
+                    
+                    <!-- Metro C (Red) - Letňany to Háje -->
+                    <path id="metroC" d="M 500 80 L 500 720" stroke="#e4002b" stroke-width="8" fill="none" filter="url(#glow)" stroke-linecap="round"/>
+                </g>
+
+                <!-- Major Tram Lines -->
+                <g id="tramLines">
+                    <!-- Tram Ring (Inner) -->
+                    <circle cx="500" cy="400" r="180" stroke="#3498db" stroke-width="4" fill="none" opacity="0.9" stroke-dasharray="5,3"/>
+                    
+                    <!-- Tram Ring (Outer) -->
+                    <circle cx="500" cy="400" r="250" stroke="#3498db" stroke-width="3" fill="none" opacity="0.7" stroke-dasharray="8,4"/>
+                    
+                    <!-- Major Tram Lines -->
+                    <!-- Tram 22 (Bílá Hora - Nádraží Hostivař) -->
+                    <path d="M 150 300 Q 350 350 500 400 Q 650 450 850 500" stroke="#3498db" stroke-width="3" fill="none" opacity="0.8"/>
+                    
+                    <!-- Tram 23 (Zvonařka - Nádraží Hostivař) -->
+                    <path d="M 200 600 Q 350 500 500 400 Q 650 300 800 200" stroke="#3498db" stroke-width="3" fill="none" opacity="0.8"/>
+                    
+                    <!-- Tram 9 (Spojovací - Nádr. Braník) -->
+                    <path d="M 300 150 L 500 400 L 700 650" stroke="#3498db" stroke-width="3" fill="none" opacity="0.8"/>
+                    
+                    <!-- Tram 17 (Sídliště Řepy - Nádr. Smíchov) -->
+                    <path d="M 100 350 Q 250 375 400 400 Q 450 425 500 450" stroke="#3498db" stroke-width="3" fill="none" opacity="0.8"/>
+                </g>
+
+                <!-- Major Bus Routes -->
+                <g id="busLines" opacity="0.6">
+                    <!-- Airport Express (AE) -->
+                    <path d="M 50 250 Q 200 275 350 300 Q 500 325 650 350" stroke="#2ecc71" stroke-width="4" fill="none" stroke-dasharray="10,5"/>
+                    
+                    <!-- Bus 119 (Nádraží Veleslavín - Letiště) -->
+                    <path d="M 300 200 Q 200 150 100 100" stroke="#2ecc71" stroke-width="3" fill="none"/>
+                    
+                    <!-- Bus 100 (Zličín - Letiště) -->
+                    <path d="M 150 550 Q 100 400 80 250 Q 70 150 60 100" stroke="#2ecc71" stroke-width="3" fill="none"/>
+                    
+                    <!-- Major suburban bus routes -->
+                    <path d="M 50 500 Q 200 525 400 550 Q 600 575 950 600" stroke="#2ecc71" stroke-width="2" fill="none" opacity="0.7"/>
+                    <path d="M 50 150 Q 200 175 400 200 Q 600 225 950 250" stroke="#2ecc71" stroke-width="2" fill="none" opacity="0.7"/>
+                </g>
+
+                <!-- Metro Stations -->
+                <g id="metroStations">
+                    <!-- Metro A stations (Green Line) -->
+                    <circle cx="100" cy="400" r="6" fill="#00a651" stroke="white" stroke-width="2" class="metro-station" data-station="nemocnice-motol"/>
+                    <circle cx="180" cy="400" r="6" fill="#00a651" stroke="white" stroke-width="2" class="metro-station" data-station="petriny"/>
+                    <circle cx="260" cy="400" r="6" fill="#00a651" stroke="white" stroke-width="2" class="metro-station" data-station="nadrazi-veleslavin"/>
+                    <circle cx="340" cy="400" r="6" fill="#00a651" stroke="white" stroke-width="2" class="metro-station" data-station="bořislavka"/>
+                    <circle cx="420" cy="400" r="6" fill="#00a651" stroke="white" stroke-width="2" class="metro-station" data-station="dejvicka"/>
+                    <circle cx="500" cy="400" r="8" fill="#00a651" stroke="white" stroke-width="3" class="metro-station transfer" data-station="muzeum"/>
+                    <circle cx="580" cy="400" r="6" fill="#00a651" stroke="white" stroke-width="2" class="metro-station" data-station="namesti-miru"/>
+                    <circle cx="660" cy="400" r="6" fill="#00a651" stroke="white" stroke-width="2" class="metro-station" data-station="jiriho-z-podebrad"/>
+                    <circle cx="740" cy="400" r="6" fill="#00a651" stroke="white" stroke-width="2" class="metro-station" data-station="flora"/>
+                    <circle cx="820" cy="400" r="6" fill="#00a651" stroke="white" stroke-width="2" class="metro-station" data-station="zelivskeho"/>
+                    <circle cx="900" cy="400" r="6" fill="#00a651" stroke="white" stroke-width="2" class="metro-station" data-station="depo-hostivar"/>
+                    
+                    <!-- Metro B stations (Yellow Line) -->
+                    <circle cx="170" cy="140" r="6" fill="#ffcd00" stroke="white" stroke-width="2" class="metro-station" data-station="cerny-most"/>
+                    <circle cx="220" cy="170" r="6" fill="#ffcd00" stroke="white" stroke-width="2" class="metro-station" data-station="rajska-zahrada"/>
+                    <circle cx="270" cy="200" r="6" fill="#ffcd00" stroke="white" stroke-width="2" class="metro-station" data-station="hloubetin"/>
+                    <circle cx="320" cy="230" r="6" fill="#ffcd00" stroke="white" stroke-width="2" class="metro-station" data-station="kolbenova"/>
+                    <circle cx="370" cy="260" r="6" fill="#ffcd00" stroke="white" stroke-width="2" class="metro-station" data-station="vysocanska"/>
+                    <circle cx="420" cy="290" r="6" fill="#ffcd00" stroke="white" stroke-width="2" class="metro-station" data-station="ceskomoravska"/>
+                    <circle cx="470" cy="320" r="6" fill="#ffcd00" stroke="white" stroke-width="2" class="metro-station" data-station="palmovka"/>
+                    <circle cx="500" cy="340" r="8" fill="#ffcd00" stroke="white" stroke-width="3" class="metro-station transfer" data-station="florenc"/>
+                    <circle cx="480" cy="370" r="8" fill="#ffcd00" stroke="white" stroke-width="3" class="metro-station transfer" data-station="namesti-republiky"/>
+                    <circle cx="460" cy="390" r="8" fill="#ffcd00" stroke="white" stroke-width="3" class="metro-station transfer" data-station="mustek"/>
+                    <circle cx="520" cy="420" r="6" fill="#ffcd00" stroke="white" stroke-width="2" class="metro-station" data-station="karlovo-namesti"/>
+                    <circle cx="570" cy="450" r="6" fill="#ffcd00" stroke="white" stroke-width="2" class="metro-station" data-station="andel"/>
+                    <circle cx="620" cy="480" r="6" fill="#ffcd00" stroke="white" stroke-width="2" class="metro-station" data-station="smichovske-nadrazi"/>
+                    <circle cx="670" cy="510" r="6" fill="#ffcd00" stroke="white" stroke-width="2" class="metro-station" data-station="radlicka"/>
+                    <circle cx="720" cy="540" r="6" fill="#ffcd00" stroke="white" stroke-width="2" class="metro-station" data-station="jinonice"/>
+                    <circle cx="770" cy="570" r="6" fill="#ffcd00" stroke="white" stroke-width="2" class="metro-station" data-station="nove-butovice"/>
+                    <circle cx="820" cy="590" r="6" fill="#ffcd00" stroke="white" stroke-width="2" class="metro-station" data-station="zlicin"/>
+                    
+                    <!-- Metro C stations (Red Line) -->
+                    <circle cx="500" cy="100" r="6" fill="#e4002b" stroke="white" stroke-width="2" class="metro-station" data-station="letnany"/>
+                    <circle cx="500" cy="150" r="6" fill="#e4002b" stroke="white" stroke-width="2" class="metro-station" data-station="prosek"/>
+                    <circle cx="500" cy="200" r="6" fill="#e4002b" stroke="white" stroke-width="2" class="metro-station" data-station="strizkov"/>
+                    <circle cx="500" cy="250" r="6" fill="#e4002b" stroke="white" stroke-width="2" class="metro-station" data-station="ladvi"/>
+                    <circle cx="500" cy="300" r="6" fill="#e4002b" stroke="white" stroke-width="2" class="metro-station" data-station="kobylisy"/>
+                    <circle cx="500" cy="340" r="8" fill="#e4002b" stroke="white" stroke-width="3" class="metro-station transfer" data-station="florenc"/>
+                    <circle cx="500" cy="370" r="6" fill="#e4002b" stroke="white" stroke-width="2" class="metro-station" data-station="vltavska"/>
+                    <circle cx="500" cy="400" r="8" fill="#e4002b" stroke="white" stroke-width="3" class="metro-station transfer" data-station="muzeum"/>
+                    <circle cx="500" cy="430" r="6" fill="#e4002b" stroke="white" stroke-width="2" class="metro-station" data-station="i-p-pavlova"/>
+                    <circle cx="500" cy="480" r="6" fill="#e4002b" stroke="white" stroke-width="2" class="metro-station" data-station="vysehrad"/>
+                    <circle cx="500" cy="530" r="6" fill="#e4002b" stroke="white" stroke-width="2" class="metro-station" data-station="prazske-povstani"/>
+                    <circle cx="500" cy="580" r="6" fill="#e4002b" stroke="white" stroke-width="2" class="metro-station" data-station="pankrac"/>
+                    <circle cx="500" cy="630" r="6" fill="#e4002b" stroke="white" stroke-width="2" class="metro-station" data-station="budejovicka"/>
+                    <circle cx="500" cy="680" r="6" fill="#e4002b" stroke="white" stroke-width="2" class="metro-station" data-station="kacerov"/>
+                    <circle cx="500" cy="710" r="6" fill="#e4002b" stroke="white" stroke-width="2" class="metro-station" data-station="haje"/>
+                </g>
+
+                <!-- Transfer stations (larger circles) -->
+                <g id="transferStations">
+                    <!-- Muzeum (A+C) -->
+                    <circle cx="500" cy="400" r="14" fill="white" stroke="#333" stroke-width="4" class="transfer-station"/>
+                    
+                    <!-- Florenc (B+C) -->
+                    <circle cx="500" cy="340" r="12" fill="white" stroke="#333" stroke-width="3" class="transfer-station"/>
+                    
+                    <!-- Můstek (A+B) -->
+                    <circle cx="460" cy="390" r="12" fill="white" stroke="#333" stroke-width="3" class="transfer-station"/>
+                    
+                    <!-- Náměstí Republiky (B) -->
+                    <circle cx="480" cy="370" r="10" fill="white" stroke="#333" stroke-width="2" class="transfer-station"/>
+                </g>
+
+                <!-- Station Labels -->
+                <g id="stationLabels" font-family="Arial, sans-serif" font-size="11" fill="#333" font-weight="500">
+                    <!-- Major transfer stations -->
+                    <text x="500" y="385" text-anchor="middle" font-weight="bold" font-size="13">Muzeum</text>
+                    <text x="500" y="330" text-anchor="middle" font-weight="bold" font-size="12">Florenc</text>
+                    <text x="460" y="380" text-anchor="middle" font-weight="bold" font-size="12">Můstek</text>
+                    
+                    <!-- Important stations -->
+                    <text x="580" y="390" text-anchor="middle" font-size="10">Náměstí Míru</text>
+                    <text x="260" y="390" text-anchor="middle" font-size="10">Nádraží Veleslavín</text>
+                    <text x="570" y="440" text-anchor="middle" font-size="10">Anděl</text>
+                    <text x="500" y="470" text-anchor="middle" font-size="10">Vyšehrad</text>
+                    <text x="170" y="130" text-anchor="middle" font-size="10">Černý Most</text>
+                    <text x="820" y="580" text-anchor="middle" font-size="10">Zličín</text>
+                    <text x="500" y="90" text-anchor="middle" font-size="10">Letňany</text>
+                    <text x="500" y="720" text-anchor="middle" font-size="10">Háje</text>
+                    
+                    <!-- Airport connection -->
+                    <text x="100" y="90" text-anchor="middle" font-size="9" fill="#2ecc71">✈ Letiště</text>
+                </g>
+
+                <!-- Interactive elements will be added here -->
+                <g id="interactiveElements"></g>
+            </svg>
+
+            <div class="map-controls">
+                <div class="control-btn" id="zoomInBtn" title="Zoom In">+</div>
+                <div class="control-btn" id="zoomOutBtn" title="Zoom Out">−</div>
+                <div class="control-btn" id="resetViewBtn" title="Reset View">⌂</div>
+                <div class="control-btn" id="locateBtn" title="Find Location">📍</div>
+            </div>
+
+            <div class="loading" id="mapLoading">
+                <div class="loading-spinner"></div>
+                Loading map data...
+            </div>
+        </div>
+    </div>
+
+    <div class="status-bar">
+        <span id="statusText">Ready</span>
+        <span class="coordinates" id="coordinates">Coordinates: 50.0755, 14.4378</span>
+    </div>
+
+    <!-- Station tooltip -->
+    <div class="station-tooltip" id="stationTooltip"></div>
+
+    <script src="realistic-map.js"></script>
+    <script src="map-viewer.js"></script>
+</body>
+</html>
